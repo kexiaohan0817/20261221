@@ -24,7 +24,7 @@ const STATIONS = [
   },
   {
     id: 2, key: 'teacher', name: '陳老師', role: '提問者 2・歷史教師', place: '二樓教室・鎮壓與白色恐怖',
-    pos: new THREE.Vector3(7.2, 0, -4.4), color: 0xb9c4c9,
+    pos: new THREE.Vector3(67.2, 0, -4.4), color: 0xb9c4c9,
     lines: [
       {who:'npc', text:'小恩，妳聽見了嗎？這間教室，晚上總是特別安靜。安靜得……不像沒有人。'},
       {who:'player', text:'老師，我在檔案室看見了 1947 年的紀錄。可是後來，為什麼大家都不說了？'},
@@ -41,7 +41,7 @@ const STATIONS = [
   },
   {
     id: 3, key: 'aunt', name: '王阿姨', role: '提問者 3・受難者家屬後代（虛構綜合形象）', place: '禮堂前・平反與轉型正義',
-    pos: new THREE.Vector3(-3.4, 0, -10.2), color: 0xd98c7a,
+    pos: new THREE.Vector3(116.6, 0, -10.2), color: 0xd98c7a,
     lines: [
       {who:'npc', text:'孩子，妳也在等天亮嗎？我年輕的時候，每天都在等一個人回家。'},
       {who:'player', text:'阿姨……您等的人，後來回來了嗎？'},
@@ -76,6 +76,7 @@ let stationObjects = [];
 let characterMeshes = [];
 let flickerWindows = [], fogSheets = [], puddleRipples = [], lampGlows = [];
 let colliders = [];
+const walls = [];
 let objectivePillar = null, playerShadow = null, muted = false, rainNode = null, stepTimer = 0, facing = 1;
 let typeTimer = null, typeFullText = '';
 let keys = new Set();
@@ -97,7 +98,7 @@ async function init() {
   }
   animate();
   if (new URLSearchParams(location.search).has('autostart')) startGame();
-  window.__fogGame = { state, startGame, openStation, answerCurrentForTest };
+  initChapterSystem(); window.__fogGame = { state, startGame, openStation, answerCurrentForTest, chapter:CH, interactPoint, saveGame, loadGame, clearSave, useItemOn, setPlayerPos:(x,z)=>player.position.set(x,1.28,z), patrol:()=>patrol, playerPos:()=>({x:player.position.x,y:player.position.y,z:player.position.z}) };
 }
 
 async function loadQuestions() {
@@ -163,10 +164,10 @@ function buildWorld() {
   addGround(); addArchitecture(); addSchoolProps(); addTreesAndBenches(); addGate(); addParticles(); addRain(); addAtmosphere();
 
   player = makeSprite('player', 2.05, 2.56);
-  player.position.set(0, 1.28, 8.6);
+  player.position.set(1.7, 1.28, 8.9);
   scene.add(player);
   playerShadow = makeBlobShadow(1.35);
-  playerShadow.position.set(0, 0.025, 8.72);
+  playerShadow.position.set(1.7, 0.025, 9.02);
   scene.add(playerShadow);
   objectivePillar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.8, 1.25, 7.5, 24, 1, true),
@@ -184,7 +185,7 @@ function buildWorld() {
     sprite.position.copy(s.pos).add(new THREE.Vector3(0, 1.35, 0));
     scene.add(sprite);
     const label = makeLabel(s.place, '#f3ead9');
-    label.position.copy(s.pos).add(new THREE.Vector3(0, 3.25, 0));
+    label.position.copy(s.pos).add(new THREE.Vector3(0, 3.7, 0)); label.scale.multiplyScalar(.88);
     scene.add(label);
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(1.05, 1.22, 48),
@@ -440,7 +441,7 @@ function addLamp(pos, color, intensity) {
 }
 
 function addGate() {
-  gate = new THREE.Group(); gate.position.set(0,0,-12.35);
+  gate = new THREE.Group(); gate.position.set(120,0,-12.35);
   const mat = new THREE.MeshStandardMaterial({color:0x8b959c,roughness:.75});
   for (const x of [-1.65,1.65]) {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(.48,4.4,.48), mat);
@@ -453,7 +454,7 @@ function addGate() {
   gateLight = new THREE.PointLight(0xffd98a, 4, 10, 1.7); gateLight.position.set(0,2.8,1); gate.add(gateLight);
   scene.add(gate);
   const label = makeLabel('記憶之門・完成三站後開啟', '#f3ead9');
-  label.position.set(0,5.55,-12.35); scene.add(label);
+  label.position.set(120,5.55,-12.35); scene.add(label);
 }
 
 function addParticles() {
@@ -668,7 +669,7 @@ function bindUI(){
   $('startBtn').addEventListener('click', startGame);
   $('howBtn').addEventListener('click',()=>$('howPanel').classList.remove('hidden'));
   document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>$(b.dataset.close).classList.add('hidden')));
-  $('talkBtn').addEventListener('click', interact);
+  $('talkBtn').addEventListener('click', ()=>interact());
   $('hintBtn').addEventListener('click', useHint);
   $('nextBtn').addEventListener('click', ()=>{ if(skipType()) return; playPage(); nextDialogue(); });
   $('restartBtn').addEventListener('click',()=>location.reload());
@@ -728,7 +729,7 @@ function startGame(){
     state.scene='explore'; state.startedAt=Date.now();
     $('opening').classList.add('hidden'); $('hud').classList.remove('hidden');
     if(matchMedia('(pointer:coarse)').matches) $('joystick').classList.remove('hidden');
-    updateHUD(); toast('雨霧裡的校園……先去左側檔案室，找林老師談談。');
+    updateHUD(); $('inventory').classList.remove('hidden'); showChapter(0);
   });
 }
 
@@ -897,11 +898,12 @@ function nextDialogue(){
     $('dialogue').classList.add('hidden'); state.scene='explore'; state.dialogueMode='idle';
     if(state.completed.size===3 && !state.gateUnlocked){
       state.gateUnlocked=true; gate.getObjectByName('veil').material.opacity=.05; gateLight.intensity=28;
-      $('objective').textContent='前往中央記憶之門';
+      $('objective').textContent='第四章：前往中央記憶之門'; advanceChapter();
       toast('三盞燈都亮了，中央的「記憶之門」已經開啟。'); playTone([523.25,659.25,783.99,1046.5],.3,'sine',.07); burstLight(); flash('good');
     } else {
       const next=STATIONS.find(s=>!state.completed.has(s.id));
       $('objective').textContent=`走向${next.place.split('・')[0]}`;
+      advanceChapter();
     }
   }
 }
@@ -1019,12 +1021,12 @@ function animate(){
     const isNext = nextStation && o.id===nextStation.id && state.scene==='explore';
     o.bubble.visible = !!isNext;
     const distToPlayer = Math.hypot(player.position.x-o.pos.x, player.position.z-o.pos.z);
-    const labelTarget = (state.completed.has(o.id) || isNext || distToPlayer<7) ? 1 : 0.12;
+    const labelTarget = state.scene!=='explore' ? 0 : (state.completed.has(o.id) || isNext || distToPlayer<7) ? 1 : 0.12;
     o.label.material.opacity += (labelTarget-o.label.material.opacity)*.05;
     if(isNext) o.bubble.position.y = 3.0 + Math.abs(Math.sin(t*3.2))*.22;
   });
   if(objectivePillar){
-    const target = state.completed.size===3 ? new THREE.Vector3(0,0,-11.6)
+    const target = state.completed.size===3 ? new THREE.Vector3(120,0,-11.6)
       : nextStation ? nextStation.pos : null;
     objectivePillar.visible = !!target && state.scene==='explore';
     if(target){
@@ -1068,7 +1070,7 @@ function animate(){
   dove.position.y+=Math.sin(t*3)*.0018;
   particles.rotation.y=t*.018; if(rain){rain.position.y=-(t*7%16); rain.position.x=Math.sin(t*.7)*.4;} particles.position.y=Math.sin(t*.45)*.12;
   const target=player.position.clone(); target.y=1.15;
-  const desired=new THREE.Vector3(player.position.x*.72,9.2,player.position.z+11.5);
+  const desired=new THREE.Vector3(player.position.x,9,player.position.z+9);
   if(state.scene==='opening'||state.scene==='ending')desired.set(Math.sin(t*.08)*3,7.8,15.5);
   camera.position.lerp(desired,.045); camera.lookAt(target.x,1.15,target.z-2.2);
   for(const m of characterMeshes){
@@ -1089,8 +1091,10 @@ function updatePlayer(dt){
   if(len>.12){
     const speed=5.4*dt/Math.max(1,len);
     player.position.x+=x*speed; player.position.z+=z*speed;
-    const r=Math.hypot(player.position.x,player.position.z+2);
-    if(r>16.4){const s=16.4/r;player.position.x*=s;player.position.z=-2+(player.position.z+2)*s;}
+    const cx=Math.round(player.position.x/60)*60, P=player.position;
+    P.x=clamp(P.x,cx-21,cx+21); P.z=clamp(P.z,-19,13);
+    for(const w of walls){const dx=P.x-w.x,dz=P.z-w.z,ox=w.w/2+.4-Math.abs(dx),oz=w.d/2+.4-Math.abs(dz);
+      if(ox>0&&oz>0){if(ox<oz)P.x+=Math.sign(dx)*ox;else P.z+=Math.sign(dz)*oz;}}
     for(const c of colliders){
       const dx=player.position.x-c.x, dz=player.position.z-c.z;
       const d=Math.hypot(dx,dz), min=c.r+0.42;
@@ -1106,7 +1110,7 @@ function updatePlayer(dt){
     if(state.completed.has(o.id))continue;
     const d=player.position.distanceTo(o.pos); if(d<best){best=d;near=o.id;}
   }
-  const gateDist=player.position.distanceTo(new THREE.Vector3(0,0,-11.2));
+  const gateDist=player.position.distanceTo(new THREE.Vector3(120,0,-11.2));
   if(state.completed.size===3&&gateDist<3.1)near='gate';
   if(near!==state.nearTarget){
     state.nearTarget=near;
@@ -1122,3 +1126,549 @@ function onResize(){
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
   renderer.setSize(innerWidth,innerHeight);
 }
+
+/* ===== 第五版：返校式章節架構（原創內容） =====
+   探索骨幹＋定點點擊調查＋道具欄＋輕量潛行＋章節敘事解謎。
+   威脅為原創象徵「霧影巡查」，不把受難者做成怪物，無血腥、無戰鬥。 */
+const ITEMS={
+  note:{icon:'✉️',name:'無名紙條',desc:'「當人們不敢說話，霧就會變濃。請替我們把燈，一盞一盞點回來。」'},
+  key:{icon:'🗝️',name:'檔案室黃銅鑰匙',desc:'在檔案桌抽屜裡找到的鑰匙，齒紋磨得發亮。'},
+  archiveNote:{icon:'🗒️',name:'推演筆記・起點',desc:'1947/2/27 緝菸衝突（導火線）← 專賣壟斷、貪腐、物價糧食、軍紀問題累積民怨。查證看日期、人物、證據，不只背年份。'},
+  riceCake:{icon:'🍙',name:'供桌米糕',desc:'紀念桌上溫熱的米糕。霧影似乎會被食物的香氣引開。'},
+  songNote:{icon:'🎵',name:'推演筆記・噤聲',desc:'1949/5/20 戒嚴至 1987/7/15，約 38 年：言論、結社、出版受限，連歌都可能被禁。歌詞卡背面：「起點那年的後兩位，唱兩遍；小數點後，是那個月份。」'},
+  mirrorShard:{icon:'🪞',name:'推演筆記・平反',desc:'解嚴後：民間平反運動、和平紀念日、開放政治檔案、平復司法不法、保存不義遺址。轉型正義是真相、修復與防止再發生，不是報復。'}
+};
+const CHAPTERS=[
+  {eyebrow:'序章',title:'校門口的紙條',text:'雨夜，校鐘停在午夜。這一夜，小恩要推演一件事：1947 年的衝突，如何一步步變成幾十年的噤聲？先調查校門石碑拿起紙條；旁邊的紀念桌可以存檔。',vig:'52%',vigA:.52,fog:.02},
+  {eyebrow:'第一章',title:'檔案室・事件的起點',text:'推演第一層——起點與民怨：1947 年 2 月 27 日緝菸衝突是導火線，背後是專賣、貪腐、物價與軍紀累積的民怨。調查檔案桌取得鑰匙與筆記，用鑰匙開檔案櫃，林老師才會現身。',vig:'48%',vigA:.58,fog:.023},
+  {eyebrow:'第二章',title:'二樓教室・噤聲的走廊',text:'推演第二、三層——鎮壓清鄉到戒嚴噤聲：3 月 8 日增援部隊抵臺鎮壓，其後清鄉逮捕；1949 年起戒嚴約 38 年，說話本身變得危險。霧影巡查就是那種「不敢出聲」的壓迫——屏息通過，或用供桌米糕引開它，再找陳老師。',vig:'34%',vigA:.78,fog:.032},
+  {eyebrow:'第三章',title:'禮堂・神龕與收音機',text:'推演第四層——平反與轉型正義：1987 年解除戒嚴後，民間平反運動、紀念日、開放政治檔案，讓真相慢慢有地方安放。神龕擲筊是家屬的等待，收音機藏著被禁的聲音，霧鏡表裡是被噤聲壓住的記憶；三件事完成，王阿姨會等你。',vig:'42%',vigA:.66,fog:.026},
+  {eyebrow:'第四章',title:'記憶之門',text:'推演完成前最後一問：從導火線、民怨、改革訴求、鎮壓、噤聲到平反——你能把因果排好，並分辨證據嗎？帶著記憶拼圖走進記憶之門，做最後選擇與四道綜合題。',vig:'56%',vigA:.45,fog:.016}
+];
+const CH={chapter:0,inventory:[],selected:null,flags:{},alert:0,breath:100,holdingBreath:false,luredUntil:0,caught:0,innerWorld:false,jiaobeiTries:0};
+const POINTS=[
+  {id:'bag',label:'舊書包',pos:new THREE.Vector3(-12,0,-7.5),color:0x9fd8a0},
+  {id:'diary',label:'抽屜裡的日記',pos:new THREE.Vector3(48,0,-1),color:0x9fd8a0},
+  {id:'letter',label:'未寄出的信',pos:new THREE.Vector3(128,0,-14),color:0x9fd8a0},
+  {id:'stone',label:'校門石碑',pos:new THREE.Vector3(0,0,6.2),color:0xe5b85c},
+  {id:'saveTable',label:'紀念桌（存檔）',pos:new THREE.Vector3(2.9,0,7.4),color:0xd98c7a},
+  {id:'desk',label:'檔案桌',pos:new THREE.Vector3(-9.2,0,-1.4),color:0xe5b85c},
+  {id:'cabinet',label:'檔案櫃',pos:new THREE.Vector3(-7.2,0,-6.1),color:0xb9c4c9},
+  {id:'offering',label:'供桌',pos:new THREE.Vector3(64.6,0,-0.6),color:0xd98c7a},
+  {id:'shrine',label:'神龕',pos:new THREE.Vector3(114.2,0,-8.6),color:0xa83a32},
+  {id:'radio',label:'舊收音機',pos:new THREE.Vector3(125.2,0,-8.2),color:0xe5b85c},
+  {id:'mirror',label:'霧鏡',pos:new THREE.Vector3(120.8,0,-9.6),color:0x9fc6d8}
+];
+let pointMeshes=[], patrol=null, patrolT=0;
+const PATROL_PATH=[new THREE.Vector3(63.4,0,-4.4),new THREE.Vector3(67.2,0,-6.4),new THREE.Vector3(70.4,0,-4.4),new THREE.Vector3(67.2,0,-2.2)];
+
+function initChapterSystem(){
+  // 調查點標記：發光小燈＋標籤，可點擊
+  for(const pt of POINTS){
+    const g=new THREE.Group();
+    const orb=new THREE.Mesh(new THREE.SphereGeometry(.17,18,14),new THREE.MeshBasicMaterial({color:pt.color}));
+    orb.position.y=1.15; orb.userData.pointId=pt.id; g.add(orb);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(.42,.55,36),new THREE.MeshBasicMaterial({color:pt.color,transparent:true,opacity:.75,side:THREE.DoubleSide}));
+    ring.rotation.x=-Math.PI/2; ring.position.y=.04; ring.userData.pointId=pt.id; g.add(ring);
+    const label=makeLabel(pt.label,'#f3ead9'); label.position.y=2.3; label.scale.multiplyScalar(.72); g.add(label);
+    g.position.copy(pt.pos); scene.add(g);
+    pointMeshes.push({pt,g,orb,ring,label});
+    // 簡單道具形體，讓調查點在場景中有實體
+    const base=box(.9,.75,.55,pt.id==='shrine'?0x6e2a26:0x4a4238,pt.pos.x,.38,pt.pos.z);
+    base.userData.pointId=pt.id;
+  }
+  // 霧影巡查：半透明霧影＋警戒光圈（原創象徵，非怪物）
+  patrol=new THREE.Group();
+  const body=new THREE.Mesh(new THREE.ConeGeometry(.85,2.5,24),new THREE.MeshStandardMaterial({color:0x141a24,transparent:true,opacity:.72,roughness:1}));
+  body.position.y=1.25; patrol.add(body);
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.42,20,16),new THREE.MeshStandardMaterial({color:0x1c2534,transparent:true,opacity:.8}));
+  head.position.y=2.65; patrol.add(head);
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(.09,12,10),new THREE.MeshBasicMaterial({color:0xd98c7a}));
+  eye.position.set(0,2.7,.4); patrol.add(eye);
+  const aura=new THREE.Mesh(new THREE.RingGeometry(2.2,2.45,48),new THREE.MeshBasicMaterial({color:0xa83a32,transparent:true,opacity:.28,side:THREE.DoubleSide}));
+  aura.rotation.x=-Math.PI/2; aura.position.y=.05; patrol.add(aura);
+  const pl=makeLabel('霧影巡查','#e8b4a8'); pl.position.y=3.55; pl.scale.multiplyScalar(.8); patrol.add(pl);
+  patrol.position.copy(PATROL_PATH[0]); patrol.visible=false; scene.add(patrol);
+
+  // 點擊調查（定點點擊互動）
+  const ray=new THREE.Raycaster(), ndc=new THREE.Vector2();
+  $('gameCanvas').addEventListener('pointerdown',e=>{
+    if(state.scene!=='explore')return;
+    ndc.set((e.clientX/innerWidth)*2-1,-(e.clientY/innerHeight)*2+1);
+    ray.setFromCamera(ndc,camera);
+    const hits=ray.intersectObjects(pointMeshes.flatMap(m=>[m.orb,m.ring]),false);
+    if(hits.length) interactPoint(hits[0].object.userData.pointId);
+  });
+  // 拖曳道具到畫面：對最近的調查點使用
+  $('gameCanvas').addEventListener('dragover',e=>e.preventDefault());
+  $('gameCanvas').addEventListener('drop',e=>{
+    e.preventDefault(); const id=e.dataTransfer.getData('text/plain');
+    const near=nearestPoint(4.2); if(id&&near) useItemOn(id,near.id);
+    else if(id) toast('附近沒有可以使用的調查點，走近一點再試。');
+  });
+  // 屏息：Shift 或按鈕（手機）
+  addEventListener('keydown',e=>{if(e.key==='Shift')CH.holdingBreath=true;});
+  addEventListener('keyup',e=>{if(e.key==='Shift')CH.holdingBreath=false;});
+  const bb=$('breathBtn');
+  bb.addEventListener('pointerdown',e=>{e.preventDefault();CH.holdingBreath=true;});
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>bb.addEventListener(ev,()=>CH.holdingBreath=false));
+  $('chapterBtn').addEventListener('click',()=>{if($('chapterCard').classList.contains('hidden'))return;$('chapterCard').classList.add('hidden');state.scene='explore';updateObjective();});
+  $('saveBtn').addEventListener('click',saveGame);
+  $('loadBtn').addEventListener('click',loadGame);
+  $('clearSaveBtn').addEventListener('click',clearSave);
+  renderInventory(); updateSaveInfo();
+  setInterval(chapterTick,50);
+}
+function nearestPoint(maxD=3.4){
+  let best=null,bd=maxD;
+  for(const pt of POINTS){const d=Math.hypot(player.position.x-pt.pos.x,player.position.z-pt.pos.z);if(d<bd){bd=d;best=pt;}}
+  return best;
+}
+function chapterTick(){
+  const t=performance.now()/1000;
+  for(const m of pointMeshes){
+    m.orb.position.y=1.15+Math.sin(t*2.6+m.pt.pos.x)*.12;
+    const d=Math.hypot(player.position.x-m.pt.pos.x,player.position.z-m.pt.pos.z);
+    m.label.visible=state.scene==='explore'; m.label.material.opacity+=(((d<8)?1:.15)-m.label.material.opacity)*.08;
+  }
+  const stealthActive=CH.chapter===2&&!state.completed.has(2)&&state.scene==='explore';
+  patrol.visible=CH.chapter===2&&!state.completed.has(2);
+  $('alertWrap').classList.toggle('hidden',!patrol.visible||state.scene!=='explore');
+  $('breathBtn').classList.toggle('hidden',!patrol.visible||state.scene!=='explore');
+  $('breathWrap').classList.toggle('hidden',!patrol.visible||state.scene!=='explore');
+  if(patrol.visible){
+    patrolT+=.05*(Date.now()<CH.luredUntil?0:1);
+    const seg=Math.floor(patrolT/6)%PATROL_PATH.length, f=(patrolT%6)/6;
+    const a=PATROL_PATH[seg], b=PATROL_PATH[(seg+1)%PATROL_PATH.length];
+    if(Date.now()<CH.luredUntil){ patrol.position.lerp(new THREE.Vector3(64.6,0,-0.6),.03); }
+    else patrol.position.lerpVectors(a,b,f*f*(3-2*f));
+    patrol.position.y=Math.sin(t*1.6)*.08;
+    patrol.rotation.y=Math.atan2(camera.position.x-patrol.position.x,camera.position.z-patrol.position.z);
+  }
+  if(stealthActive){
+    if(CH.holdingBreath&&CH.breath>0){CH.breath=Math.max(0,CH.breath-1.6); if(Math.random()<.06)playHeartbeat();}
+    else CH.breath=Math.min(100,CH.breath+1.1);
+    const d=Math.hypot(player.position.x-patrol.position.x,player.position.z-patrol.position.z);
+    const radius=(CH.holdingBreath&&CH.breath>0)?2.0:4.6;
+    if(Date.now()<CH.luredUntil) CH.alert=Math.max(0,CH.alert-2.5);
+    else if(d<radius) CH.alert=Math.min(100,CH.alert+(radius-d)*2.6);
+    else CH.alert=Math.max(0,CH.alert-1.8);
+    if(CH.alert>=100) caughtByPatrol();
+  } else { CH.alert=Math.max(0,CH.alert-3); CH.breath=Math.min(100,CH.breath+2); }
+  const inv=$('inventory'); if(inv&&state.scene!=='opening')inv.classList.toggle('hidden',state.scene!=='explore');
+  $('alertBar').style.width=CH.alert+'%';
+  $('breathBar').style.width=CH.breath+'%';
+}
+function caughtByPatrol(){
+  CH.alert=0; CH.caught++; state.score=Math.max(0,state.score-3); updateHUD();
+  flash('bad'); playTone([196,164.81],.35,'triangle',.08);
+  transition(()=>{ player.position.set(60,1.28,5.2); toast('霧影發現了你——你退回走廊入口，記憶之光 −3。屏住呼吸，或用供桌米糕引開它再試一次。'); });
+}
+function playHeartbeat(){ playTone([58,58],.12,'sine',.16); }
+function playBell(){ playTone([1174.66,880],.5,'sine',.05); }
+function playRadioNoise(){
+  try{ensureAudio();const len=audioCtx.sampleRate*.7,buf=audioCtx.createBuffer(1,len,audioCtx.sampleRate),d=buf.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*.25;
+  const src=audioCtx.createBufferSource();src.buffer=buf;
+  const f=audioCtx.createBiquadFilter();f.type='bandpass';f.frequency.value=1800;
+  const g=audioCtx.createGain();g.gain.value=muted?0:.12;
+  src.connect(f).connect(g).connect(audioCtx.destination);src.start();}catch(e){}
+}
+function showChapter(n){
+  CH.chapter=n; const c=CHAPTERS[n];
+  document.documentElement.style.setProperty('--vig',c.vig);
+  document.documentElement.style.setProperty('--vigA',c.vigA);
+  if(scene&&scene.fog)scene.fog.density=c.fog;
+  $('chapterEyebrow').textContent=c.eyebrow; $('chapterTitle').textContent=c.title; $('chapterText').textContent=c.text;
+  state.scene='chapter'; $('chapterCard').classList.remove('hidden'); playBell();
+  updateObjective();
+}
+function advanceChapter(){
+  const n=Math.min(4,state.completed.size+1);
+  if(n>CH.chapter) showChapter(n); else updateObjective();
+}
+function updateObjective(){
+  const o=$('objective'); if(!o)return;
+  if(state.completed.size===3){o.textContent='第四章：前往中央記憶之門';return;}
+  if(!CH.flags.note)o.textContent='序章：調查校門石碑';
+  else if(!state.completed.has(1))o.textContent=CH.flags.cabinet?'第一章：與林老師對話':(CH.inventory.includes('key')?'第一章：用鑰匙開檔案櫃':'第一章：調查檔案桌找鑰匙');
+  else if(!state.completed.has(2))o.textContent='第二章：避開霧影巡查，找陳老師';
+  else if(!state.completed.has(3)){
+    const left=[!CH.flags.shrine&&'神龕擲筊',!CH.flags.radio&&'收音機調頻',!CH.flags.mirror&&'霧鏡表裡'].filter(Boolean);
+    o.textContent=left.length?`第三章：${left.join('、')}`:'第三章：與王阿姨對話';
+  }
+}
+function addItem(id){
+  if(!CH.inventory.includes(id)){CH.inventory.push(id);toast(`取得道具：${ITEMS[id].icon} ${ITEMS[id].name}`);playTone([783.99,1046.5],.15,'sine',.05);}
+  renderInventory(); updateObjective();
+}
+function removeItem(id){CH.inventory=CH.inventory.filter(x=>x!==id);if(CH.selected===id)CH.selected=null;renderInventory();}
+function renderInventory(){
+  const wrap=$('invItems'); if(!wrap)return; wrap.innerHTML='';
+  if(!CH.inventory.length){wrap.innerHTML='<span class="inv-empty">（尚無道具）</span>';return;}
+  for(const id of CH.inventory){
+    const b=document.createElement('button');b.type='button';
+    b.className='inv-item'+(CH.selected===id?' selected':'');
+    b.textContent=`${ITEMS[id].icon} ${ITEMS[id].name}`; b.draggable=true; b.title=ITEMS[id].desc;
+    b.addEventListener('click',()=>{
+      if(CH.selected===id){showPuzzle(ITEMS[id].name,`<p>${escapeHtml(ITEMS[id].desc)}</p>`,'道具');CH.selected=null;}
+      else{CH.selected=id;toast(`已選取「${ITEMS[id].name}」，再點場景中的發光調查點使用。`);}
+      renderInventory();
+    });
+    b.addEventListener('dragstart',e=>e.dataTransfer.setData('text/plain',id));
+    wrap.appendChild(b);
+  }
+}
+function showPuzzle(title,bodyHtml,eyebrow='調查'){
+  $('puzzleEyebrow').textContent=eyebrow; $('puzzleTitle').textContent=title;
+  $('puzzleBody').innerHTML=bodyHtml; $('puzzlePanel').classList.remove('hidden');
+}
+function closePuzzle(){$('puzzlePanel').classList.add('hidden');}
+function interactPoint(id){
+  const pt=POINTS.find(p=>p.id===id); if(!pt)return false;
+  const d=Math.hypot(player.position.x-pt.pos.x,player.position.z-pt.pos.z);
+  if(d>3.6){toast(`「${pt.label}」還太遠，走近一點再調查。`);return false;}
+  if(CH.selected){const item=CH.selected;CH.selected=null;renderInventory();return useItemOn(item,id);}
+  return investigate(id);
+}
+function investigate(id){
+  playPage();
+  if(id==='stone'){
+    if(!CH.flags.note){CH.flags.note=true;addItem('note');
+      showPuzzle('校門石碑','<p>石碑前壓著一張沒有署名的紙條，字跡被雨打濕，卻還讀得清：</p><blockquote>「當人們不敢說話，霧就會變濃。請替我們把燈，一盞一盞點回來。」</blockquote><p>紙條背面有一行小字：<b>先去檔案室，看證據，不要只背年份。</b></p>','序章・調查');
+      if(CH.chapter===0)setTimeout(()=>{if(state.scene==='explore')showChapter(1);},400);
+    } else showPuzzle('校門石碑','<p>石碑上的名字被霧遮著。等燈一盞一盞亮回來，也許就能看清了。</p>','序章・調查');
+    return true;
+  }
+  if(id==='saveTable'){
+    updateSaveInfo(); $('savePanel').classList.remove('hidden'); return true;
+  }
+  if(id==='desk'){
+    if(!CH.inventory.includes('key')&&!CH.flags.cabinet){addItem('key');addItem('archiveNote');
+      showPuzzle('檔案桌','<p>抽屜半開著，裡面有一把<b>黃銅鑰匙</b>和一本<b>檔案筆記</b>。</p><p>筆記第一頁寫著：「查證要看日期、人物與證據。1947 年 2 月 27 日的緝菸衝突是導火線，背後還有累積已久的民怨。」</p><p>用鑰匙打開旁邊的<b>檔案櫃</b>吧（點選道具欄的鑰匙，再點檔案櫃的發光點）。</p>','第一章・調查');
+    } else showPuzzle('檔案桌','<p>桌上只剩泛黃的索引卡。檔案櫃就在林老師身後。</p>','第一章・調查');
+    return true;
+  }
+  if(id==='cabinet'){
+    if(CH.flags.cabinet)showPuzzle('檔案櫃','<p>櫃門開著，一盞小燈在檔案之間亮著。去和林老師對話吧。</p>','第一章・調查');
+    else if(CH.inventory.includes('key'))return useItemOn('key','cabinet');
+    else{showPuzzle('檔案櫃','<p>櫃門鎖著，鎖孔是舊式的黃銅形狀。</p><p>小燈在霧裡晃了晃：<b>先調查檔案桌，鑰匙應該在附近。</b></p>','第一章・調查');}
+    return true;
+  }
+  if(id==='offering'){
+    if(!CH.inventory.includes('riceCake')&&!CH.flags.lured){addItem('riceCake');
+      showPuzzle('供桌','<p>供桌上放著一顆溫熱的<b>米糕</b>，旁邊壓著字條：「給還沒回家的人，也給趕路的人。」</p><p>霧影巡查似乎會被食物香氣引開。在教室走廊<b>點選米糕，再點供桌方向的發光點</b>，或直接在走廊使用它。</p>','第二章・調查');
+    } else showPuzzle('供桌','<p>香爐裡的灰還溫著。謝謝留下食物的人。</p>','第二章・調查');
+    return true;
+  }
+  if(id==='shrine')return shrinePuzzle();
+  if(id==='radio')return radioPuzzle();
+  if(id==='mirror')return mirrorPuzzle();
+  return false;
+}
+function useItemOn(item,pointId){
+  if(item==='key'&&pointId==='cabinet'){
+    CH.flags.cabinet=true; removeItem('key'); playBell(); flash('good'); burstLight();
+    showPuzzle('檔案櫃打開了','<p>鑰匙轉動，櫃門裡亮起一盞小燈，檔案一排排站好，像等了很久的人。</p><p>林老師的聲音從霧裡傳來：「……小恩？這麼晚了，檔案室早就關門了。」</p><p><b>現在可以去和林老師對話了。</b></p>','第一章・解謎完成');
+    updateObjective(); return true;
+  }
+  if(item==='riceCake'&&(pointId==='offering'||CH.chapter===2)){
+    removeItem('riceCake'); CH.flags.lured=true; CH.luredUntil=Date.now()+14000; CH.alert=0;
+    playTone([523.25,659.25],.2,'sine',.05);
+    toast('你把米糕放在走廊邊，霧影巡查被香氣引開了——趁現在通過！（約 14 秒）');
+    updateObjective(); return true;
+  }
+  if(item==='note')showPuzzle(ITEMS.note.name,`<p>${escapeHtml(ITEMS.note.desc)}</p>`,'道具');
+  else if(ITEMS[item])toast(`「${ITEMS[item].name}」在這裡用不上。${ITEMS[item].desc}`);
+  return false;
+}
+function shrinePuzzle(){
+  if(CH.flags.shrine){showPuzzle('神龕','<p>神龕前的燈穩穩亮著。擲筊的答案已經給過了：願意記得的人，可以往前走。</p>','第三章・調查');return true;}
+  showPuzzle('神龕・擲筊',`<p>禮堂前的神龕供著一盞紅燈，桌上有兩枚筊杯。老一輩說，擲筊是把問題交給神明，也把心安下來。</p>
+    <p>小恩合掌默念：「請讓我看清真相，也讓等不到的人，能被記得。」</p>
+    <div class="puzzle-actions"><button id="jiaobeiBtn" class="primary" type="button">擲筊</button></div>
+    <p id="jiaobeiResult" aria-live="polite"></p>`,'第三章・解謎');
+  $('jiaobeiBtn').addEventListener('click',()=>{
+    CH.jiaobeiTries++; playTone([392,329.63],.14,'triangle',.06);
+    const ok=CH.jiaobeiTries>=3||Math.random()<.55;
+    if(ok){CH.flags.shrine=true;playBell();flash('good');
+      $('jiaobeiResult').innerHTML='<b>聖筊。</b>一正一反，神龕的紅燈輕輕晃了一下，像點頭。收音機那邊，好像傳來雜訊聲……';
+      $('jiaobeiBtn').disabled=true; updateObjective();
+    }else $('jiaobeiResult').textContent=CH.jiaobeiTries===1?'笑筊。神明在笑——也許問題要問得更誠心一點，再擲一次。':'陰筊。霧又濃了一點，深呼吸，再擲一次（不會卡關）。';
+  });
+  return true;
+}
+function radioPuzzle(){
+  if(CH.flags.radio){showPuzzle('舊收音機','<p>收音機停在 94.7，雜訊裡有一段很輕的旋律，像有人在哼一首曾經不能唱的歌。</p>','第三章・調查');return true;}
+  if(!CH.inventory.includes('songNote'))addItem('songNote');
+  showPuzzle('舊收音機・調頻',`<p>收音機旁壓著一張<b>禁歌歌詞卡</b>，角落抄著記號：<b>94.7</b>。戒嚴時期，有些歌被禁唱，旋律只能藏在雜訊裡。</p>
+    <p class="radio-freq"><span id="freqVal">88.0</span> MHz</p>
+    <input id="freqRange" type="range" min="88" max="108" step="0.1" value="88" aria-label="收音機頻率">
+    <div class="puzzle-actions"><button id="freqBtn" class="primary" type="button">確認頻率</button></div>
+    <p id="freqResult" aria-live="polite">拖動滑桿，把頻率調到歌詞卡上的記號。</p>`,'第三章・解謎');
+  const range=$('freqRange');
+  range.addEventListener('input',()=>{$('freqVal').textContent=Number(range.value).toFixed(1);if(Math.random()<.4)playRadioNoise();});
+  $('freqBtn').addEventListener('click',()=>{
+    const v=Number(range.value);
+    if(Math.abs(v-94.7)<=0.3){CH.flags.radio=true;playRadioNoise();setTimeout(()=>playTone([440,523.25,659.25],.35,'sine',.045),500);flash('good');
+      $('freqResult').innerHTML='<b>雜訊散開了。</b>一段原創的輕旋律從收音機裡流出來——不是任何一首老歌，而是「還能唱歌」這件事本身。霧鏡那邊亮了一下。';
+      $('freqBtn').disabled=true; updateObjective();
+    }else{playRadioNoise();$('freqResult').textContent=v<94.7?'只有雜訊。頻率再往上調一點，記號是 94.7。':'雜訊變尖了。頻率調低一點，記號是 94.7。';}
+  });
+  return true;
+}
+function mirrorPuzzle(){
+  if(CH.flags.mirror){showPuzzle('霧鏡','<p>鏡中的校園燈火通明，現實的霧也薄了。去和王阿姨說話吧。</p>','第三章・調查');return true;}
+  showPuzzle('霧鏡・表裡之間',`<p>霧鏡裡的校園和現實一模一樣，只差一件事：<b>鏡子裡的燈，多亮了一盞</b>，就在禮堂前。</p>
+    <p>切換到「裡側」看看，再切回來——記住兩邊的差別，就是記憶拼圖的最後一塊。</p>
+    <div class="puzzle-actions"><button id="mirrorBtn" class="primary" type="button">切換表／裡</button></div>
+    <p id="mirrorResult" aria-live="polite"></p>`,'第三章・解謎');
+  let inner=false,seenInner=false;
+  $('mirrorBtn').addEventListener('click',()=>{
+    inner=!inner; CH.innerWorld=inner; playTone(inner?[329.63,261.63]:[261.63,329.63],.3,'sine',.05);
+    if(inner){seenInner=true;scene.background.set(0x2a1a22);scene.fog.color.set(0x3a2430);scene.fog.density=.03;
+      document.documentElement.style.setProperty('--vig','30%');document.documentElement.style.setProperty('--vigA',.82);
+      $('mirrorResult').textContent='裡側：紅色的霧、停擺的鐘、和一盞不該存在的燈。那是被噤聲壓住的記憶。再切回表側。';
+    }else{scene.background.set(0x1c2a3d);scene.fog.color.set(0x27394e);
+      const c=CHAPTERS[CH.chapter];scene.fog.density=c.fog;
+      document.documentElement.style.setProperty('--vig',c.vig);document.documentElement.style.setProperty('--vigA',c.vigA);
+      if(seenInner){CH.flags.mirror=true;addItem('mirrorShard');playBell();flash('good');
+        $('mirrorResult').innerHTML='<b>表側的霧薄了。</b>你帶回一塊鏡面碎片——記得裡側看見的，表側才不會再被霧遮住。王阿姨在禮堂前等你。';
+        $('mirrorBtn').disabled=true;updateObjective();
+      }
+    }
+  });
+  return true;
+}
+/* 存檔（localStorage） */
+const SAVE_KEY='wulidedeng-save-v6';
+function updateSaveInfo(){
+  const el=$('saveInfo'); if(!el)return;
+  try{const raw=localStorage.getItem(SAVE_KEY);
+    el.textContent=raw?`已有存檔：${JSON.parse(raw).savedAt}（第 ${JSON.parse(raw).chapter} 章進度，記憶之光 ${JSON.parse(raw).score}）`:'尚未存檔。在紀念桌前存檔，下次可以從章節進度繼續。';
+  }catch(e){el.textContent='此瀏覽器無法使用存檔（localStorage 不可用）。';}
+}
+function saveGame(){
+  const data={savedAt:new Date().toLocaleString('zh-TW'),chapter:CH.chapter,inventory:CH.inventory,flags:CH.flags,
+    score:state.score,correct:state.correct,hints:state.hints,answered:state.answered,
+    completed:[...state.completed],gateUnlocked:state.gateUnlocked,
+    stationQ:[...state.stationQuestions.entries()].map(([k,v])=>[k,v.map(q=>q.id)]),
+    usedIds:[...state.usedIds],missed:state.missed.map(q=>q.id),
+    pos:{x:player.position.x,z:player.position.z}};
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify(data));toast('已在紀念桌前存檔。');playBell();}catch(e){toast('存檔失敗：瀏覽器不允許 localStorage。');}
+  updateSaveInfo();
+}
+function loadGame(){
+  let data; try{data=JSON.parse(localStorage.getItem(SAVE_KEY));}catch(e){}
+  if(!data){toast('還沒有存檔，先在紀念桌存一次吧。');return;}
+  CH.chapter=data.chapter;CH.inventory=data.inventory||[];CH.flags=data.flags||{};CH.selected=null;CH.alert=0;
+  state.score=data.score;state.correct=data.correct;state.hints=data.hints;state.answered=data.answered;
+  state.completed=new Set(data.completed);state.gateUnlocked=data.gateUnlocked;
+  const byId=id=>state.questions.find(q=>q.id===id);
+  state.stationQuestions=new Map(data.stationQ.map(([k,ids])=>[k,ids.map(byId).filter(Boolean)]));
+  state.usedIds=new Set(data.usedIds);state.missed=(data.missed||[]).map(byId).filter(Boolean);
+  player.position.set(data.pos.x,1.28,data.pos.z);
+  if(state.gateUnlocked){gate.getObjectByName('veil').material.opacity=.05;gateLight.intensity=28;}
+  stationObjects.forEach(o=>{if(state.completed.has(o.id)){o.ring.material.opacity=.95;o.lamp.light.intensity=34;}});
+  $('savePanel').classList.add('hidden');$('opening').classList.add('hidden');
+  $('hud').classList.remove('hidden');$('inventory').classList.remove('hidden');
+  if(matchMedia('(pointer:coarse)').matches)$('joystick').classList.remove('hidden');
+  state.scene='explore';renderInventory();updateHUD();
+  const c=CHAPTERS[CH.chapter];
+  document.documentElement.style.setProperty('--vig',c.vig);document.documentElement.style.setProperty('--vigA',c.vigA);
+  scene.fog.density=c.fog;updateObjective();
+  toast(`已讀檔：回到${c.eyebrow}・${c.title}，記憶之光 ${state.score}。`);
+}
+function clearSave(){try{localStorage.removeItem(SAVE_KEY);}catch(e){}updateSaveInfo();toast('存檔已清除。');}
+/* 攔截既有互動：調查點優先、章節解謎未完成時擋下提問者 */
+const _origInteract=interact;
+interact=function(){
+  const near=nearestPoint(3.4);
+  if(state.nearTarget==='gate'&&!CH.selected){_origInteract();return;}
+  if(near&&(near.id==='saveTable'||!state.nearTarget||CH.selected)){interactPoint(near.id);return;}
+  if(near&&near.id!=='stone'&&state.nearTarget&&typeof state.nearTarget==='number'){
+    // 站在提問者旁但調查點更近時先調查
+    const st=stationObjects.find(s=>s.id===state.nearTarget);
+    const dSt=st?Math.hypot(player.position.x-st.pos.x,player.position.z-st.pos.z):99;
+    const dPt=Math.hypot(player.position.x-near.pos.x,player.position.z-near.pos.z);
+    if(dPt<dSt){interactPoint(near.id);return;}
+  }
+  _origInteract();
+};
+const _origOpenStation=openStation;
+openStation=function(id){
+  if(id===2&&!state.completed.has(1)){toast('霧太濃了，陳老師的身影還看不清。先完成第一章——在檔案室看清事件的起點，再上二樓。');return;}
+  if(id===3&&!state.completed.has(2)){toast('禮堂的霧還沒散。先完成第二章，理解噤聲如何形成，再來找王阿姨。');return;}
+  if(id===1&&!CH.flags.cabinet){toast('檔案櫃還鎖著。先調查檔案桌拿鑰匙，再用鑰匙開櫃，林老師才會現身。');return;}
+  if(id===3&&!(CH.flags.shrine&&CH.flags.radio&&CH.flags.mirror)){
+    const left=[!CH.flags.shrine&&'神龕擲筊',!CH.flags.radio&&'收音機調頻',!CH.flags.mirror&&'霧鏡表裡'].filter(Boolean);
+    toast(`王阿姨還在霧裡等。先完成：${left.join('、')}。`);return;
+  }
+  _origOpenStation(id);
+};
+
+/* ===== RPG 介面與場景質感 ===== */
+(function rpgLayer(){
+  const tex=(w,h,draw,rx=1,ry=1)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));
+    const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rx,ry);return t;};
+  const brick=(x)=>{x.fillStyle='#4a302b';x.fillRect(0,0,128,128);
+    for(let r=0;r<8;r++)for(let i=-1;i<4;i++){x.fillStyle=`hsl(12,34%,${30+Math.random()*13}%)`;x.fillRect(i*40+(r%2)*20+1,r*16+1,38,14);}};
+  const wood=(x)=>{x.fillStyle='#8a6040';x.fillRect(0,0,128,128);
+    for(let i=0;i<60;i++){x.fillStyle=`rgba(45,24,10,${Math.random()*.35})`;x.fillRect(0,Math.random()*128,128,1+Math.random()*2);}};
+  const leaf=tex(128,128,x=>{for(let i=0;i<150;i++){const a=Math.random()*6.28,d=Math.sqrt(Math.random())*54;
+    x.fillStyle=`hsl(${135+Math.random()*30},32%,${18+Math.random()*24}%)`;x.beginPath();
+    x.ellipse(64+Math.cos(a)*d,64+Math.sin(a)*d,9,4,Math.random()*3,0,6.28);x.fill();}});
+  const leafMat=new THREE.SpriteMaterial({map:leaf,alphaTest:.4});
+  const crowns=[];
+  scene.traverse(o=>{
+    if(!o.isMesh||!o.geometry.parameters)return;
+    const g=o.geometry.type,p=o.geometry.parameters;
+    if(g==='IcosahedronGeometry'&&p.radius>.7)crowns.push(o);
+    if(g==='BoxGeometry'&&o.material.isMeshStandardMaterial){
+      if(p.height>=2.5&&p.width>=2){o.material=new THREE.MeshStandardMaterial({map:tex(128,128,brick,p.width/2,p.height/2),roughness:.95});}
+      else if(p.width<2.6&&p.height<1){o.material=new THREE.MeshStandardMaterial({map:tex(128,128,wood),roughness:.8});}
+    }
+  });
+  for(const o of crowns){o.visible=false;const r=o.geometry.parameters.radius;
+    for(let i=0;i<9;i++){const s=new THREE.Sprite(leafMat);
+      s.position.set(o.position.x+(Math.random()-.5)*r*1.6,o.position.y+(Math.random()-.5)*r,o.position.z+(Math.random()-.5)*r*1.2);
+      s.scale.setScalar(r*(.9+Math.random()*.5));scene.add(s);}}
+  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.15;
+  const lantern=new THREE.PointLight(0xffc477,14,9,1.6);scene.add(lantern);
+
+  const ui=document.createElement('div');ui.id='rpg';ui.className='hidden';
+  ui.innerHTML=`<div class="rpg-box rpg-status"><img src="assets/player.png" alt="">
+    <div><b>林小恩</b> <span id="rLv"></span>
+    <label>記憶經驗<i><u id="rExp"></u></i></label><label>氣息<i><u id="rBr" class="br"></u></i></label></div></div>
+    <div class="rpg-side"><canvas id="rMap" width="150" height="150" aria-label="校園小地圖"></canvas>
+    <div class="rpg-legend"><span><i style="background:#fff"></i>小恩</span><span><i style="background:#e5b85c"></i>調查點</span><span><i style="background:#e06a5e"></i>提問者</span><span><i style="background:#a77bd6"></i>霧影</span><span><i style="background:#8fe08f"></i>樓梯</span></div>
+    <div class="rpg-box"><b>任務日誌</b><ul id="rQuest"></ul></div></div>`;
+  document.body.appendChild(ui);
+  const QUESTS=[['一樓：調查校門石碑',()=>CH.flags.note],['一樓：打開檔案櫃',()=>CH.flags.cabinet],['一樓：回應林老師',()=>state.completed.has(1)],
+    ['二樓：避開霧影找陳老師',()=>state.completed.has(2)],['三樓：神龕擲筊',()=>CH.flags.shrine],['三樓：收音機調頻',()=>CH.flags.radio],
+    ['三樓：查看霧鏡',()=>CH.flags.mirror],['三樓：回應王阿姨',()=>state.completed.has(3)],['三樓：通過記憶之門',()=>state.scene==='ending']];
+  const map=document.getElementById('rMap').getContext('2d');
+  const dot=(p,color,r)=>{map.fillStyle=color;map.beginPath();map.arc(75+(p.x-Math.round(player.position.x/60)*60)*3.3,75+(p.z+3)*3.3,r,0,6.28);map.fill();};
+  let level=1;
+  setInterval(()=>{
+    ui.classList.toggle('hidden',state.scene!=='explore');
+    lantern.position.set(player.position.x,2.4,player.position.z+.8);
+    if(state.scene!=='explore')return;
+    const done=QUESTS.filter(q=>q[1]()).length;
+    const exp=done*30+(state.score||0), lv=1+Math.floor(exp/80);
+    if(lv>level){toast(`小恩升到 Lv.${lv}，看得更清楚了`);playBell();}
+    level=lv;lantern.distance=8+lv;
+    $('rLv').textContent='Lv.'+lv;$('rExp').style.width=(exp%80)/.8+'%';$('rBr').style.width=CH.breath+'%';
+    const next=QUESTS.findIndex(q=>!q[1]());
+    $('rQuest').innerHTML=QUESTS.slice(Math.max(0,next-1),Math.max(0,next-1)+4)
+      .map(q=>`<li class="${q[1]()?'ok':q===QUESTS[next]?'now':''}">${q[0]}</li>`).join('');
+    map.clearRect(0,0,150,150);
+    const fx=Math.round(player.position.x/60)*60;map.font='bold 16px sans-serif';map.textAlign='center';
+    for(const [sx,t] of fx===0?[[16,'▲']]:fx===60?[[16,'▲'],[-16,'▼']]:[[-16,'▼']]){map.fillStyle='#8fe08f';map.fillText(t,75+sx*3.3,75+(9.6+3)*3.3);}
+    $('rQuest').insertAdjacentHTML('beforeend',`<li>阿清的遺物 ${['bag','diary','letter'].filter(k=>CH.flags[k]).length}／3</li>`);
+    for(const m of pointMeshes)dot(m.pt.pos,'#e5b85c',3);
+    for(const s of stationObjects)if(!state.completed.has(s.id))dot(s.pos,'#e06a5e',4.5);
+    if(patrol.visible)dot(patrol.position,'#a77bd6',5);
+    dot(player.position,'#fff',4);map.strokeStyle='#17202b';map.lineWidth=1.6;map.beginPath();map.arc(75+(player.position.x-fx)*3.3,75+(player.position.z+3)*3.3,5.5,0,6.28);map.stroke();
+  },120);
+})();
+
+/* ===== 三層校園 ===== */
+(function campus(){
+  const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.95});
+  const slab=(w,h,d,c,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);m.receiveShadow=true;scene.add(m);return m;};
+  const wall=(x,z,w,d,c=0x8d6a5c)=>{slab(w,1.5,d,c,x,.75,z);slab(w+.1,.12,d+.1,0xd8cbb0,x,1.55,z);walls.push({x,z,w,d});};
+  const sign=(t,x,z)=>{const l=makeLabel(t,'#ffe3a3');l.position.set(x,2.8,z);scene.add(l);};
+  const desks=(x,z,cols,rows)=>{for(let i=0;i<cols;i++)for(let j=0;j<rows;j++){
+    const px=x+i*2.2,pz=z+j*2;slab(1.1,.7,.7,0x8a6040,px,.35,pz);walls.push({x:px,z:pz,w:1.1,d:.7});}};
+  for(const cx of [0,60,120]){
+    wall(cx,-20,44,.6);wall(cx,14,44,.6);wall(cx-22,-3,.6,34);wall(cx+22,-3,.6,34);
+  }
+  /* 一樓：檔案室、保健室、穿堂 */
+  wall(-9,-10,10,.4);wall(-14,-4.5,.4,11);wall(-9,1,10,.4);wall(-4,-7.75,.4,4.5);wall(-4,-.75,.4,3.5);
+  sign('一樓・檔案室',-9,-10);
+  wall(15,-6,.4,10);wall(18.5,-1,7,.4);sign('保健室',17,-8);
+  /* 二樓：三間教室與長廊 */
+  slab(43,.1,33,0x6d5138,60,0,-3);
+  for(const x of [46,60,74]){wall(x-4.5,3,4,.4,0x6f7f78);wall(x+4.5,3,4,.4,0x6f7f78);}
+  wall(53,-7,.4,20,0x6f7f78);wall(72.5,-7,.4,20,0x6f7f78);
+  sign('二年甲班',46,3);sign('二年乙班・巡查中',63,3);sign('二年丙班',76,3);
+  desks(42,-14,4,6);desks(75,-14,3,6);desks(56,-16,6,3);
+  /* 三樓：禮堂 */
+  slab(43,.1,33,0x4d3438,120,0,-3);
+  slab(20,.3,6,0x6e2a26,120,.1,-16);
+  for(const x of [106,134])for(let z=-12;z<=2;z+=3.5){slab(4,.5,.8,0x6b4b35,x,.25,z);walls.push({x,z,w:4,d:.8});}
+  sign('三樓・禮堂',120,6);
+  /* 樓梯 */
+  const stairs=[];
+  const addStairs=(x,z,to,tx,text)=>{for(let i=0;i<5;i++)slab(3,.18*(i+1),.45,0xa9a18f,x,.09*(i+1),z+1-i*.45);
+    sign(text,x,z);stairs.push({x,z:z+1.6,to,tx});};
+  addStairs(16,8,60,44,'上樓 → 二樓');
+  addStairs(44,8,0,16,'下樓 → 一樓');
+  addStairs(76,8,120,104,'上樓 → 三樓');
+  addStairs(104,8,60,76,'下樓 → 二樓');
+  let stairBlockAt=0;
+  setInterval(()=>{
+    const cx=Math.round(player.position.x/60)*60;
+    if(rain)rain.visible=cx===0;
+    particles.position.x=cx;
+    if(state.scene!=='explore')return;
+    const s=stairs.find(s=>Math.hypot(player.position.x-s.x,player.position.z-s.z)<1.1);
+    if(s&&s.to>cx&&!state.completed.has(s.to/60)){
+      player.position.z=Math.min(12.6,s.z+2.2);
+      if(Date.now()-stairBlockAt>3500){stairBlockAt=Date.now();
+        toast(s.to===60?'樓梯口的霧濃得化不開——先調查校門石碑、完成檔案室的第一章，再上二樓。':'三樓的霧還沒散——先在二樓避開霧影、完成陳老師的第二章，再上三樓。');}
+      return;
+    }
+    if(s){player.position.set(s.tx,1.28,11.8);camera.position.set(s.tx,9,21);
+      toast(['來到一樓・穿堂與檔案室','來到二樓・教室長廊','來到三樓・禮堂'][s.to/60]);}
+  },60);
+})();
+
+/* ===== 謎題改版與阿清故事線（虛構人物） ===== */
+const RELICS={
+  bag:['一樓・舊書包','書包裡有一本課本，扉頁寫著「阿清」。夾著的紙條：「二月二十八日，收音機說臺北出事了。阿母叫我不要出門。」'],
+  diary:['二樓・日記','「三月初，我和同學幫忙在街口維持秩序。老師說，講道理就會有人聽。」後面幾頁被撕掉了。最後一行：「聽說軍隊到了。」'],
+  letter:['三樓・未寄出的信','「阿母，有人來學校問名單。如果我晚回家，飯菜不用一直熱著。」信沒有寄出。阿清後來沒有回家。']};
+const _inv=investigate;
+investigate=function(id){
+  if(!RELICS[id])return _inv(id);
+  playPage();CH.flags[id]=true;const [t,body]=RELICS[id];
+  const all=Object.keys(RELICS).every(k=>CH.flags[k]);
+  showPuzzle(t,`<p>${body}</p>`+(all?'<p><b>三件遺物湊齊了。</b>阿清是虛構人物，但當年有許多家庭等不到家人回來。小恩把他的名字寫在紙條背面：記得一個人，才記得那段歷史。</p>':''),'阿清的遺物（虛構）');
+  return true;
+};
+shrinePuzzle=function(){
+  CH.flags.shrine=true;playBell();updateObjective();
+  showPuzzle('神龕','<p>小恩合掌：「請讓等不到的人，能被記得。」</p><p>筊杯落地，一正一反。紅燈輕輕亮起，像有人聽見了。</p>','三樓');
+  return true;
+};
+let radioTries=0;
+radioPuzzle=function(){
+  if(CH.flags.radio){showPuzzle('舊收音機','<p>雜訊裡有人輕輕哼著歌。</p>','三樓');return true;}
+  if(!CH.inventory.includes('songNote'))addItem('songNote');
+  showPuzzle('舊收音機',`<p>歌詞卡背面：「起點那年的後兩位，唱兩遍；小數點後，是那個月份。」</p>
+    <p><span id="freqVal">88.0</span> MHz</p><input id="freqRange" type="range" min="88" max="108" step="0.1" value="88" aria-label="頻率">
+    <div class="puzzle-actions"><button id="freqBtn" class="primary" type="button">確認頻率</button></div><p id="freqResult" aria-live="polite"></p>`,'三樓・解謎');
+  $('freqRange').oninput=e=>{$('freqVal').textContent=Number(e.target.value).toFixed(1);};
+  $('freqBtn').onclick=()=>{
+    if(Math.abs(Number($('freqRange').value)-94.2)<.05){CH.flags.radio=true;playBell();updateObjective();$('freqResult').textContent='雜訊散開，歌聲傳了出來。';}
+    else{playRadioNoise();$('freqResult').textContent=++radioTries>=2?'小燈：事件發生在 1947 年 2 月。「唱兩遍」就是 47 加 47。':'只有雜訊。再想想歌詞卡。';}
+  };
+  return true;
+};
+mirrorPuzzle=function(){
+  if(CH.flags.mirror){showPuzzle('霧鏡','<p>鏡裡鏡外的燈都亮著。</p>','三樓');return true;}
+  const outer=['時鐘：走到八點','公告欄：空白','講臺：一束花','窗戶：關著','黑板：值日生名單','椅子：排整齊'];
+  const inner=['時鐘：停在午夜','公告欄：貼著禁止集會','講臺：一束花','窗戶：關著','黑板：名字被擦掉','椅子：排整齊'];
+  showPuzzle('霧鏡',`<p>表側的禮堂：${outer.join('、')}。</p><p>鏡子裡有 3 處不同，請點出來。</p>
+    <div class="puzzle-actions">${inner.map((t,i)=>`<button type="button" data-i="${i}">${t}</button>`).join('')}</div><p id="mirrorResult" aria-live="polite"></p>`,'三樓・解謎');
+  const found=new Set();let miss=0;
+  document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.i;
+    if(inner[i]!==outer[i]){found.add(i);b.disabled=true;$('mirrorResult').textContent=`找到 ${found.size}／3`;}
+    else $('mirrorResult').textContent=++miss>=2?'小燈：看看時間，還有寫字的地方。':'這裡和表側一樣。';
+    if(found.size===3){CH.flags.mirror=true;addItem('mirrorShard');playBell();updateObjective();$('mirrorResult').textContent='你帶回一塊鏡面碎片。';}
+  });
+  return true;
+};

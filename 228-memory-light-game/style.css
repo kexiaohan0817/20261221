@@ -101,3 +101,70 @@ body.large-text .feedback{font-size:18px}
   #portrait{width:74px;height:96px}
   #questionMeta{display:none}
 }
+
+/* 第五版：章節／道具欄／潛行／存檔 */
+#vignette{background:radial-gradient(ellipse at center,transparent var(--vig,52%),rgba(3,6,12,var(--vigA,.52)) 100%)}
+#chapterCard{position:absolute;z-index:55;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(ellipse at center,rgba(10,13,20,.55),rgba(5,7,12,.94));color:#f3ead9;text-align:center;padding:24px}
+#chapterCard p{margin:0;max-width:560px;line-height:1.9}
+#chapterEyebrow{color:#d98c7a;letter-spacing:.35em;font-weight:900;font-size:13px}
+#chapterTitle{font-size:clamp(34px,6vw,56px);letter-spacing:.14em}
+#chapterBtn{margin-top:14px}
+#inventory{position:absolute;z-index:26;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;background:rgba(17,19,27,.9);border:1px solid rgba(243,234,217,.3);border-radius:16px 4px 16px 4px;padding:8px 12px;color:#f3ead9;max-width:calc(100% - 20px)}
+.inv-label{font-family:var(--serif);font-weight:900;letter-spacing:.15em;color:#e5b85c;white-space:nowrap}
+#invItems{display:flex;gap:8px;overflow-x:auto}
+.inv-item{border:1px solid rgba(243,234,217,.35);background:rgba(243,234,217,.08);color:#f3ead9;border-radius:12px 3px 12px 3px;padding:8px 11px;white-space:nowrap;font-size:14px}
+.inv-item.selected{border-color:#e5b85c;background:rgba(229,184,92,.28);box-shadow:0 0 0 2px rgba(229,184,92,.35)}
+.inv-empty{color:#b9ac93;font-size:13px;white-space:nowrap}
+#invHint{color:#b9ac93;font-size:11px;max-width:180px;line-height:1.5}
+#alertWrap,#breathWrap{position:absolute;z-index:26;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;background:rgba(17,19,27,.88);color:#f3ead9;border:1px solid rgba(243,234,217,.28);border-radius:999px;padding:7px 13px;font-size:13px}
+#alertWrap{top:86px}#breathWrap{bottom:118px}
+.meter{width:130px;height:9px;border-radius:99px;background:rgba(243,234,217,.18);overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:#a83a32;transition:width .12s}
+#breathBar{background:#9fc6d8}
+#breathBtn{position:absolute;z-index:27;right:22px;bottom:170px;border:1px solid rgba(243,234,217,.5);background:rgba(38,52,68,.92);color:#f3ead9;border-radius:999px;padding:14px 18px;font-weight:900;touch-action:none}
+#puzzleBody{line-height:1.85}
+#puzzleBody input[type=range]{width:100%;accent-color:#a83a32}
+.puzzle-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+.radio-freq{font-family:var(--serif);font-size:34px;text-align:center;letter-spacing:.08em}
+@media(max-width:760px){
+  #inventory{bottom:8px;padding:7px 9px;gap:7px;max-width:calc(100% - 12px)}
+  #invHint{display:none}.inv-item{padding:7px 9px;font-size:13px}
+  #joystick{bottom:74px}
+  #talkBtn{bottom:196px}#breathBtn{bottom:262px;right:16px;padding:12px 14px}
+  #breathWrap{bottom:150px}#alertWrap{top:76px}
+  .dialogue{bottom:64px}
+}
+#chapterCard p,#chapterTitle{text-shadow:0 2px 18px #000,0 0 42px rgba(0,0,0,.8)}
+
+/* ===== RPG 介面 ===== */
+#rpg.hidden{display:none}
+.rpg-box{background:linear-gradient(#1d2650,#0e1330);border:2px solid #d9c58b;outline:2px solid #0e1330;border-radius:4px;color:#f4eedc;padding:10px 12px;font-size:14px}
+.rpg-status{position:fixed;left:14px;top:92px;display:flex;gap:10px;z-index:4;pointer-events:none}
+.rpg-status img{width:62px;height:72px;object-fit:cover;object-position:top;border:1px solid #d9c58b;background:#2b3563}
+.rpg-status label{display:block;font-size:11px;margin-top:5px}
+.rpg-status i{display:block;width:130px;height:7px;background:#05071a}
+.rpg-status u{display:block;height:100%;background:#e5b85c}.rpg-status u.br{background:#7fc4d8}
+.rpg-side{position:fixed;right:14px;top:92px;width:178px;display:grid;gap:8px;justify-items:end;z-index:4;pointer-events:none}
+.rpg-side canvas{background:#0e1330cc;border:2px solid #d9c58b;border-radius:50%;width:130px;height:130px}
+.rpg-side .rpg-box{width:100%;box-sizing:border-box}
+.rpg-side ul{list-style:none;margin:6px 0 0;padding:0;line-height:1.7}
+.rpg-side li::before{content:"◇ "}.rpg-side li.ok{opacity:.5}.rpg-side li.ok::before{content:"◆ "}.rpg-side li.now{color:#ffd98a}.rpg-side li.now::before{content:"▶ "}
+.dialogue{background:linear-gradient(#1d2650,#0e1330)!important;border:3px solid #d9c58b!important;border-radius:6px!important;box-shadow:0 0 0 3px #0e1330,0 14px 40px #000a!important}
+@media(max-width:760px){.rpg-side .rpg-box{display:none}.rpg-side canvas{width:88px;height:88px}.rpg-status{top:78px;transform:scale(.8);transform-origin:top left}}
+
+/* 修復版：道具欄溢出／手機潛行 UI／小地圖圖例 */
+#inventory{max-width:min(920px,calc(100% - 20px))}
+#invItems{min-width:0;flex:1 1 auto;overflow-x:auto;overflow-y:hidden;padding-bottom:2px;scrollbar-width:thin}
+.inv-item{flex:0 0 auto;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+#invHint{flex:0 1 150px}
+.rpg-legend{display:flex;flex-wrap:wrap;gap:4px 9px;justify-content:flex-end;max-width:178px;color:#f4eedc;font-size:10.5px;text-shadow:0 1px 4px #000}
+.rpg-legend i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:3px;vertical-align:-1px}
+@media(max-width:760px){
+  #inventory{left:8px;right:8px;transform:none;width:auto}
+  .inv-label{font-size:13px}
+  .inv-item{max-width:132px;font-size:12.5px}
+  #alertWrap{top:178px}
+  #breathWrap{bottom:212px}
+  .rpg-legend{max-width:118px;font-size:9.5px;gap:3px 6px}
+}
+#alertWrap span,#breathWrap span{white-space:nowrap}
