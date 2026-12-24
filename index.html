@@ -2,11 +2,140 @@
 <html lang="zh-Hant">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="refresh" content="0; url=./228-memory-light-game/" />
-  <title>霧裡的燈</title>
-  <script>location.replace('./228-memory-light-game/');</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="《霧裡的燈》：給國中八年級學生的二二八與白色恐怖歷史探索遊戲。Three.js 3D 雨夜校園結合 2D 角色精靈。" />
+  <title>霧裡的燈｜二二八與白色恐怖歷史探索遊戲</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2317202b'/%3E%3Ccircle cx='32' cy='34' r='17' fill='%23e5b85c'/%3E%3Ctext x='32' y='42' font-size='22' text-anchor='middle' fill='%23a83a32' font-family='serif' font-weight='bold'%3E%E7%87%88%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;700;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+  <script type="importmap">
+    { "imports": { "three": "./lib/three.module.js" } }
+  </script>
 </head>
 <body>
-  <p>正在前往《霧裡的燈》…<a href="./228-memory-light-game/">點此進入遊戲</a></p>
+  <main id="app" aria-label="霧裡的燈遊戲">
+    <canvas id="gameCanvas" aria-label="3D 雨夜校園遊戲畫面"></canvas>
+    <div id="vignette" aria-hidden="true"></div>
+    <div id="flash" aria-hidden="true"></div>
+    <div id="fade" aria-hidden="true"></div>
+
+    <header id="hud" class="hidden" aria-live="polite">
+      <div class="hud-brand">
+        <span class="hud-mark">燈</span>
+        <div><strong>霧裡的燈</strong><small id="objective">走向檔案室</small></div>
+      </div>
+      <div class="hud-stats">
+        <span>記憶之光 <b id="score">0</b></span>
+        <span>題目 <b id="progress">0 / 10</b></span>
+        <span class="stamps" aria-label="完成站點"><i id="stamp1"></i><i id="stamp2"></i><i id="stamp3"></i></span>
+        <button id="muteBtn" type="button" aria-label="靜音">🔊</button>
+        <button id="fontBtn" class="hud-btn" type="button" aria-label="放大字體" aria-pressed="false">A+</button>
+        <button id="rainBtn" class="hud-btn" type="button" aria-label="開關雨效" aria-pressed="false">🌧️</button>
+      </div>
+    </header>
+
+    <div id="nearPrompt" class="hidden" role="status">按 <b>E</b> 或點「交談」</div>
+    <button id="talkBtn" class="hidden" type="button">交談</button>
+
+    <section id="opening" class="scene-panel opening">
+      <div class="paper-card">
+        <p class="eyebrow">國中八年級・臺灣史與公民素養</p>
+        <h1>霧裡的<br><span>燈</span></h1>
+        <p class="subtitle">二二八與白色恐怖歷史探索</p>
+        <div class="story-rule"></div>
+        <p class="story">雨夜，學校的鐘停在午夜。高二少女林小恩在校門口的石碑前，撿到一張沒有署名的紙條：</p>
+        <blockquote>「當人們不敢說話，霧就會變濃。<br>請替我們把燈，一盞一盞點回來。」</blockquote>
+        <p class="story small">霧裡的校園藏著三位 NPC：檔案室的林老師、二樓教室的陳老師、禮堂前的王阿姨。依序章到第四章探索：調查物件、收集道具、避開霧影巡查、解開神龕與收音機謎題，再和他們對話、做選擇，回答每人 2 題，最後通過「記憶之門」4 題。答對點亮記憶之光；答錯，霧會更濃。不知道時，可以請提示角色「小燈」幫忙。</p>
+        <div class="objectives"><b>學習目標</b><span>理解二二八的起因與經過</span><span>認識戒嚴與白色恐怖如何造成噤聲</span><span>理解紀念、平反與轉型正義</span></div>
+        <div class="opening-actions">
+          <button id="startBtn" class="primary" type="button">走進霧裡的校園</button>
+          <button id="howBtn" class="ghost" type="button">玩法說明</button>
+        </div>
+        <p class="controls-note">電腦：WASD／方向鍵移動，E 調查／交談，Shift 屏息，1–4 作答　・　手機：虛擬搖桿與觸控按鈕</p>
+      </div>
+      <aside class="opening-side" aria-hidden="true">
+        <div class="date-stack"><span>1947</span><i></i><span>1949</span><i></i><span>1987</span><i></i><span>今天</span></div>
+        <p>記得，不是為了仇恨。<br>是為了讓民主與人權<br>不再被霧遮住。</p>
+      </aside>
+    </section>
+
+    <section id="howPanel" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="howTitle">
+      <div class="modal-card">
+        <button class="close" data-close="howPanel" aria-label="關閉">×</button>
+        <p class="eyebrow">玩法</p><h2 id="howTitle">在霧裡找燈，也找證據</h2>
+        <ol>
+          <li>章節式探索：序章校門紙條→第一章檔案室調查與鑰匙→第二章教室限視野潛行→第三章禮堂神龕、收音機與鏡像→第四章記憶之門。</li>
+          <li>點擊場景中發光的調查點，或走近按 E 調查；道具會進到底部道具欄，點選（或拖曳）道具再點互動點使用。</li>
+          <li>第二章有「霧影巡查」：按住 Shift 或「屏住呼吸」鈕可降低被發現的範圍，也可用供桌米糕引開它；被發現只會回到章節起點並扣 3 分，不會血腥懲罰。</li>
+          <li>校門旁的紀念桌是存檔點，可存檔、讀檔與清除存檔。</li>
+          <li>每位提問者從題庫抽 2 題；三站完成後，中央「記憶之門」再抽 4 題，共 10 題。</li>
+          <li>答對 +10 點記憶之光並點亮燈火；答錯 −5 點，霧氣與紅色警示會加重。</li>
+          <li>每題可請提示角色「小燈」出場一次，扣 2 點，但能得到線索。</li>
+          <li>總分 60 分以上進入成功結局；未達 60 分則進入霧未散結局，可查看錯題概念後重玩。</li>
+        </ol>
+        <p class="note">本遊戲角色皆為虛構或綜合形象，不冒充真實受難者；內容以官方紀念館與法規資料為依據，適合課堂討論前後使用。</p>
+      </div>
+    </section>
+
+    <section id="dialogue" class="dialogue hidden" role="dialog" aria-modal="true" aria-labelledby="speakerName">
+      <div class="portrait-wrap"><canvas id="portrait" width="220" height="260" aria-hidden="true"></canvas></div>
+      <div class="dialogue-main">
+        <div class="dialogue-top"><div><p id="speakerRole" class="eyebrow"></p><h2 id="speakerName"></h2></div><span id="questionMeta"></span></div>
+        <p id="dialogueText"></p>
+        <div id="hintBox" class="hint-box hidden"><b>小燈的提示</b><span id="hintText"></span></div>
+        <div id="options" class="options"></div>
+        <div id="feedback" class="feedback hidden" aria-live="polite"></div>
+        <div class="dialogue-actions">
+          <button id="hintBtn" class="hint-btn" type="button">🕊️ 請小燈提示（−2）</button>
+          <button id="nextBtn" class="primary hidden" type="button">繼續</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="ending" class="scene-panel ending hidden">
+      <div class="paper-card ending-card">
+        <p id="endingEyebrow" class="eyebrow"></p>
+        <h2 id="endingTitle"></h2>
+        <p id="endingText" class="story"></p>
+        <div class="result-grid">
+          <div><span>記憶之光</span><strong id="finalScore">0</strong></div>
+          <div><span>答對</span><strong id="finalCorrect">0 / 10</strong></div>
+          <div><span>使用提示</span><strong id="finalHints">0</strong></div>
+        </div>
+        <div id="reviewBox" class="review-box"></div>
+        <blockquote id="endingQuote"></blockquote>
+        <div class="opening-actions">
+          <button id="restartBtn" class="primary" type="button">再走一次校園</button>
+          <a class="ghost link-btn" href="專案報告書.html">閱讀專案報告書</a>
+        </div>
+      </div>
+    </section>
+
+    <div id="chapterCard" class="hidden" role="status"><p id="chapterEyebrow"></p><h2 id="chapterTitle"></h2><p id="chapterText"></p><button id="chapterBtn" class="primary" type="button">繼續</button></div>
+    <div id="alertWrap" class="hidden"><span>霧影警戒</span><div class="meter"><i id="alertBar"></i></div></div>
+    <button id="breathBtn" class="hidden" type="button">屏住呼吸（按住）</button>
+    <div id="breathWrap" class="hidden"><span>屏息</span><div class="meter"><i id="breathBar"></i></div></div>
+    <nav id="inventory" class="hidden" aria-label="道具欄"><span class="inv-label">道具欄</span><div id="invItems"></div><small id="invHint">點選道具，再點場景中的發光物件使用；也可拖曳道具到畫面。</small></nav>
+    <section id="puzzlePanel" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-card">
+      <button class="close" data-close="puzzlePanel" aria-label="關閉">×</button>
+      <p class="eyebrow" id="puzzleEyebrow">調查</p><h2 id="puzzleTitle"></h2>
+      <div id="puzzleBody"></div>
+    </div></section>
+    <section id="savePanel" class="modal hidden" role="dialog" aria-modal="true"><div class="modal-card">
+      <button class="close" data-close="savePanel" aria-label="關閉">×</button>
+      <p class="eyebrow">紀念桌・存檔點</p><h2>在燈下，記下走到哪裡</h2>
+      <p class="note" id="saveInfo">尚未存檔。</p>
+      <div class="opening-actions">
+        <button id="saveBtn" class="primary" type="button">存檔</button>
+        <button id="loadBtn" class="ghost" type="button">讀檔</button>
+        <button id="clearSaveBtn" class="ghost" type="button">清除存檔</button>
+      </div>
+    </div></section>
+    <div id="joystick" class="hidden" aria-label="虛擬搖桿"><div id="stick"></div></div>
+    <div id="toast" class="hidden" role="status"></div>
+  </main>
+  <script type="module" src="game.js"></script>
 </body>
 </html>
